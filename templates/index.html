@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Webcam Surveillance - Glassmorphism</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <h1>AI Surveillance System</h1>
+    
+    <div class="container">
+        <div class="video-container">
+            <!-- Hidden video element for capture -->
+            <video id="webcam" autoplay playsinline class="hidden"></video>
+            <!-- Canvas for resizing before sending -->
+            <canvas id="captureCanvas" class="hidden"></canvas>
+            <!-- Image element to display processed stream -->
+            <img id="processedFeed" src="" alt="Menunggu kamera...">
+        </div>
+
+        <div class="controls">
+            <button id="startBtn" class="glass-btn">Mulai Kamera</button>
+            <button id="stopBtn" class="glass-btn">Stop Kamera</button>
+        </div>
+
+        <div class="status-panel">
+            <h3>Status Deteksi</h3>
+            <div id="stats">
+                <p>Menunggu stream...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('captureCanvas');
+        const ctx = canvas.getContext('2d');
+        const processedFeed = document.getElementById('processedFeed');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const stats = document.getElementById('stats');
+
+        let ws;
+        let animationId;
+        let isStreaming = false;
+
+        startBtn.addEventListener('click', async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+                video.srcObject = stream;
+                await video.play();
+
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+
+                // Connect WebSocket
+                ws = new WebSocket(`ws://${location.host}/ws`);
+                
+                ws.onopen = () => {
+                    console.log("Connected to Server");
+                    isStreaming = true;
+                    sendFrame();
+                };
+
+                ws.onmessage = (event) => {
+                    processedFeed.src = event.data;
+                };
+
+                ws.onclose = () => {
+                    console.log("Disconnected");
+                    stopStreaming();
+                };
+
+            } catch (err) {
+                console.error("Error accessing webcam:", err);
+                alert("Gagal mengakses webcam. Pastikan izin diberikan.");
+            }
+        });
+
+        stopBtn.addEventListener('click', stopStreaming);
+
+        function stopStreaming() {
+            isStreaming = false;
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+            if (ws) {
+                ws.close();
+            }
+            cancelAnimationFrame(animationId);
+            processedFeed.src = ""; 
+        }
+
+        function sendFrame() {
+            if (!isStreaming) return;
+
+            if (ws.readyState === WebSocket.OPEN) {
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                // Reduce quality to 0.5 for speed
+                const dataURL = canvas.toDataURL('image/jpeg', 0.5);
+                ws.send(dataURL);
+            }
+
+            // Limit FPS to reasonable amount (e.g. 15-30fps) to prevent network flooding
+             setTimeout(() => {
+                requestAnimationFrame(sendFrame);
+             }, 50); // ~20fps
+        }
+    </script>
+</body>
+</html>

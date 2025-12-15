@@ -1,0 +1,9 @@
+ultralytics
+opencv-python-headless
+fastapi
+uvicorn
+numpy
+face_recognition
+python-multipart
+websockets
+scikit-learn
